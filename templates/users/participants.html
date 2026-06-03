@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+
 {% load static %}
 
 {% block title %}Участники{% endblock %}
@@ -19,61 +20,80 @@
 
     <div class="skills-filter">
         <span class="filter-label">Фильтр по навыкам:</span>
+
         <div class="filter-chips">
             {% for skill in all_skills %}
-            <a href="?skill={{ skill }}"
-               class="filter-chip {% if active_skill == skill %}active{% endif %}">
-                {{ skill }}
-            </a>
+                <a href="?skill={{ skill.name|urlencode }}"
+                   class="filter-chip {% if active_skill == skill.name %}active{% endif %}">
+                    {{ skill.name }}
+                </a>
             {% endfor %}
+
             {% if active_skill %}
-            <a href="/users/list" class="filter-reset">Сбросить</a>
+                <a href="/users/list/" class="filter-reset">Сбросить</a>
             {% endif %}
         </div>
     </div>
 
     {% if page_obj.object_list %}
-    <div class="participants-grid">
-        {% for participant in page_obj %}
-        <div class="participant-card">
-            <div class="participant-card-header">
-                {% if participant.avatar %}
-                    <img src="{{ participant.avatar.url }}" alt="Аватар участника" class="participant-avatar">
-                {% else %}
-                    <img src="{% static 'images/default-avatar.png' %}" alt="Аватар по умолчанию" class="participant-avatar">
+        <div class="participants-grid">
+            {% for participant in page_obj %}
+                <article class="participant-card">
+                    <a href="{% url 'users:detail' participant.id %}" class="participant-avatar-link">
+                        {% if participant.avatar %}
+                            <img src="{{ participant.avatar.url }}"
+                                 alt="{{ participant.name }} {{ participant.surname }}"
+                                 class="participant-avatar">
+                        {% else %}
+                            <img src="{% static 'images/default-avatar.png' %}"
+                                 alt="{{ participant.name }} {{ participant.surname }}"
+                                 class="participant-avatar">
+                        {% endif %}
+                    </a>
+
+                    <div class="participant-card-body">
+                        <h3 class="participant-name">
+                            <a href="{% url 'users:detail' participant.id %}">
+                                {{ participant.name }} {{ participant.surname }}
+                            </a>
+                        </h3>
+
+                        {% if participant.about %}
+                            <p class="participant-about">{{ participant.about|truncatechars:80 }}</p>
+                        {% else %}
+                            <p class="participant-about">Пользователь пока не добавил описание.</p>
+                        {% endif %}
+
+                        <a href="{% url 'users:detail' participant.id %}" class="participant-link">
+                            {% include 'includes/svg/eye.html' %}
+                            Посмотреть контакты
+                        </a>
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+
+        {% if page_obj.has_other_pages %}
+            <div class="pagination">
+                {% if page_obj.has_previous %}
+                    <a href="?{{ query_prefix }}page={{ page_obj.previous_page_number }}" class="page-link">←</a>
+                {% endif %}
+
+                {% for num in page_obj.paginator.page_range %}
+                    {% if page_obj.number == num %}
+                        <span class="page-link active">{{ num }}</span>
+                    {% else %}
+                        <a href="?{{ query_prefix }}page={{ num }}" class="page-link">{{ num }}</a>
+                    {% endif %}
+                {% endfor %}
+
+                {% if page_obj.has_next %}
+                    <a href="?{{ query_prefix }}page={{ page_obj.next_page_number }}" class="page-link">→</a>
                 {% endif %}
             </div>
-            <div class="participant-info">
-                <h3 class="participant-name">{{ participant.name }} {{ participant.surname }}</h3>
-                <p class="participant-role">{{ participant.about|truncatechars:80 }}</p>
-            </div>
-            <div class="participant-card-footer">
-                <a href="/users/{{ participant.id }}" class="white-button">
-                    {% include 'includes/svg/eye.html' %} Посмотреть контакты
-                </a>
-            </div>
-        </div>
-        {% endfor %}
-    </div>
-    {% if page_obj.has_other_pages %}
-    <div class="pagination">
-        {% if page_obj.has_previous %}
-        <a href="?{{ query_prefix }}page={{ page_obj.previous_page_number }}" class="page-btn">←</a>
         {% endif %}
-        {% for num in page_obj.paginator.page_range %}
-        {% if page_obj.number == num %}
-        <span class="page-btn active">{{ num }}</span>
-        {% else %}
-        <a href="?{{ query_prefix }}page={{ num }}" class="page-btn">{{ num }}</a>
-        {% endif %}
-        {% endfor %}
-        {% if page_obj.has_next %}
-        <a href="?{{ query_prefix }}page={{ page_obj.next_page_number }}" class="page-btn">→</a>
-        {% endif %}
-    </div>
-    {% endif %}
     {% else %}
-    {% include 'includes/empty-project-card.html' with empty_title="Пока нет участников" empty_message="Попробуйте сбросить фильтр по навыкам" button_link="/users/list" button_text="Сбросить" %}
+        {% include 'includes/empty-project-card.html' with empty_title="Пока нет участников" empty_message="Попробуйте сбросить фильтр по навыкам" button_link="/users/list/" button_text="Сбросить" %}
     {% endif %}
 </div>
 {% endblock %}

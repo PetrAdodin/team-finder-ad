@@ -1,4 +1,5 @@
 import json
+from urllib.parse import urlencode
 
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
@@ -29,7 +30,6 @@ def register_view(request):
 
     if request.method == "POST":
         form = RegisterForm(request.POST)
-
         if form.is_valid():
             user = form.save()
             login(request, user)
@@ -52,7 +52,6 @@ def login_view(request):
 
     if request.method == "POST":
         form = LoginForm(request, request.POST)
-
         if form.is_valid():
             login(request, form.get_user())
             return redirect("projects:list")
@@ -94,7 +93,6 @@ def edit_profile(request):
             request.FILES,
             instance=request.user,
         )
-
         if form.is_valid():
             form.save()
             return redirect("users:detail", user_id=request.user.id)
@@ -119,7 +117,6 @@ def change_password(request):
             user=request.user,
             data=request.POST,
         )
-
         if form.is_valid():
             form.save()
             update_session_auth_hash(request, form.user)
@@ -149,6 +146,10 @@ def users_list(request):
     page_number = request.GET.get("page")
     page_obj = paginator.get_page(page_number)
 
+    query_prefix = ""
+    if active_skill:
+        query_prefix = urlencode({"skill": active_skill}) + "&"
+
     return render(
         request,
         "users/participants.html",
@@ -159,6 +160,7 @@ def users_list(request):
             "is_paginated": page_obj.has_other_pages(),
             "all_skills": all_skills,
             "active_skill": active_skill,
+            "query_prefix": query_prefix,
         },
     )
 
@@ -188,11 +190,10 @@ def skills_suggest(request):
 def add_skill(request, user_id):
     profile_user = get_object_or_404(User, pk=user_id)
 
-    if profile_user != request.user and not request.user.is_staff:
+    if profile_user != request.user:
         return HttpResponseForbidden("Недостаточно прав.")
 
     data = get_request_data(request)
-
     skill_id = data.get("skill_id")
     name = str(data.get("name", "")).strip()
 
@@ -202,7 +203,6 @@ def add_skill(request, user_id):
         skill = get_object_or_404(Skill, pk=skill_id)
     elif name:
         skill = Skill.objects.filter(name__iexact=name).first()
-
         if skill is None:
             skill = Skill.objects.create(name=name)
             created = True
@@ -235,7 +235,7 @@ def add_skill(request, user_id):
 def remove_skill(request, user_id, skill_id):
     profile_user = get_object_or_404(User, pk=user_id)
 
-    if profile_user != request.user and not request.user.is_staff:
+    if profile_user != request.user:
         return HttpResponseForbidden("Недостаточно прав.")
 
     skill = get_object_or_404(Skill, pk=skill_id)
