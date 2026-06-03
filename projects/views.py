@@ -1,9 +1,12 @@
+from http import HTTPStatus
+
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
 from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
+
+from team_finder.utils import paginate_queryset
 
 from .forms import ProjectForm
 from .models import Project
@@ -14,15 +17,13 @@ PROJECTS_PER_PAGE = 12
 def get_user_avatar_url(user):
     if user.avatar:
         return user.avatar.url
+
     return ""
 
 
 def project_list(request):
     projects = Project.objects.select_related("owner").order_by("-created_at")
-
-    paginator = Paginator(projects, PROJECTS_PER_PAGE)
-    page_number = request.GET.get("page")
-    page_obj = paginator.get_page(page_number)
+    paginator, page_obj = paginate_queryset(request, projects, PROJECTS_PER_PAGE)
 
     return render(
         request,
@@ -88,6 +89,7 @@ def edit_project(request, project_id):
 
         if form.is_valid():
             form.save()
+
             return redirect("projects:detail", project_id=project.id)
     else:
         form = ProjectForm(instance=project)
@@ -106,14 +108,37 @@ def edit_project(request, project_id):
 @login_required
 @require_POST
 def complete_project(request, project_id):
-    project = get_object_or_404(Project, pk=project_id)
+    project = Project.objects.filter(pk=project_id).first()
+
+    if project is None:
+        return JsonResponse(
+            {
+                "status": "error",
+                "error": "Проект не найден.",
+            },
+            status=HTTPStatus.NOT_FOUND,
+        )
 
     if project.owner != request.user and not request.user.is_staff:
-        return HttpResponseForbidden("Завершить проект может только автор.")
+        return JsonResponse(
+            {
+                "status": "error",
+                "error": "Завершить проект может только автор.",
+            },
+            status=HTTPStatus.FORBIDDEN,
+        )
 
-    if project.status == Project.STATUS_OPEN:
-        project.status = Project.STATUS_CLOSED
-        project.save(update_fields=["status"])
+    if project.status != Project.STATUS_OPEN:
+        return JsonResponse(
+            {
+                "status": "error",
+                "error": "Проект уже завершён.",
+            },
+            status=HTTPStatus.BAD_REQUEST,
+        )
+
+    project.status = Project.STATUS_CLOSED
+    project.save(update_fields=["status"])
 
     return JsonResponse(
         {
@@ -126,7 +151,16 @@ def complete_project(request, project_id):
 @login_required
 @require_POST
 def toggle_participate(request, project_id):
-    project = get_object_or_404(Project, pk=project_id)
+    project = Project.objects.filter(pk=project_id).first()
+
+    if project is None:
+        return JsonResponse(
+            {
+                "status": "error",
+                "error": "Проект не найден.",
+            },
+            status=HTTPStatus.NOT_FOUND,
+        )
 
     if project.owner == request.user:
         project.participants.add(request.user)
@@ -147,15 +181,17 @@ def toggle_participate(request, project_id):
                 "error": "Нельзя присоединиться к закрытому проекту.",
                 "participants_count": project.participants.count(),
             },
-            status=400,
+            status=HTTPStatus.BAD_REQUEST,
         )
 
-    if project.participants.filter(pk=request.user.pk).exists():
+    participating = project.participants.filter(pk=request.user.pk).exists()
+
+    if participating:
         project.participants.remove(request.user)
-        participating = False
     else:
         project.participants.add(request.user)
-        participating = True
+
+    participating = not participating
 
     return JsonResponse(
         {
