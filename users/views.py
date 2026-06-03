@@ -1,26 +1,19 @@
-import json
+from http import HTTPStatus
 from urllib.parse import urlencode
 
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
-from django.http import HttpResponseForbidden, JsonResponse
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
+
+from team_finder.utils import get_request_data, paginate_queryset
 
 from .forms import EditProfileForm, LoginForm, RegisterForm, UserPasswordChangeForm
 from .models import Skill, User
 
 USERS_PER_PAGE = 12
-
-
-def get_request_data(request):
-    if request.content_type == "application/json":
-        try:
-            return json.loads(request.body.decode("utf-8"))
-        except json.JSONDecodeError:
-            return {}
-    return request.POST
+SKILLS_SUGGEST_LIMIT = 10
 
 
 def register_view(request):
@@ -29,9 +22,11 @@ def register_view(request):
 
     if request.method == "POST":
         form = RegisterForm(request.POST)
+
         if form.is_valid():
             user = form.save()
             login(request, user)
+
             return redirect("projects:list")
     else:
         form = RegisterForm()
@@ -51,8 +46,10 @@ def login_view(request):
 
     if request.method == "POST":
         form = LoginForm(request, request.POST)
+
         if form.is_valid():
             login(request, form.get_user())
+
             return redirect("projects:list")
     else:
         form = LoginForm(request)
@@ -68,6 +65,7 @@ def login_view(request):
 
 def logout_view(request):
     logout(request)
+
     return redirect("projects:list")
 
 
@@ -92,8 +90,10 @@ def edit_profile(request):
             request.FILES,
             instance=request.user,
         )
+
         if form.is_valid():
             form.save()
+
             return redirect("users:detail", user_id=request.user.id)
     else:
         form = EditProfileForm(instance=request.user)
@@ -116,9 +116,11 @@ def change_password(request):
             user=request.user,
             data=request.POST,
         )
+
         if form.is_valid():
             form.save()
             update_session_auth_hash(request, form.user)
+
             return redirect("users:detail", user_id=request.user.id)
     else:
         form = UserPasswordChangeForm(user=request.user)
@@ -141,11 +143,10 @@ def users_list(request):
     if active_skill:
         participants = participants.filter(skills__name=active_skill).distinct()
 
-    paginator = Paginator(participants, USERS_PER_PAGE)
-    page_number = request.GET.get("page")
-    page_obj = paginator.get_page(page_number)
+    paginator, page_obj = paginate_queryset(request, participants, USERS_PER_PAGE)
 
     query_prefix = ""
+
     if active_skill:
         query_prefix = urlencode({"skill": active_skill}) + "&"
 
@@ -167,12 +168,9 @@ def users_list(request):
 @require_GET
 def skills_suggest(request):
     query = request.GET.get("q", "").strip()
-
-    skills = Skill.objects.filter(
-        name__istartswith=query,
-    ).order_by(
-        "name"
-    )[:10]
+    skills = Skill.objects.filter(name__istartswith=query).order_by("name")[
+        :SKILLS_SUGGEST_LIMIT
+    ]
 
     return JsonResponse(
         [
@@ -189,21 +187,45 @@ def skills_suggest(request):
 @login_required
 @require_POST
 def add_skill(request, user_id):
-    profile_user = get_object_or_404(User, pk=user_id)
+    profile_user = User.objects.filter(pk=user_id).first()
+
+    if profile_user is None:
+        return JsonResponse(
+            {
+                "status": "error",
+                "error": "Пользователь не найден.",
+            },
+            status=HTTPStatus.NOT_FOUND,
+        )
 
     if profile_user != request.user:
-        return HttpResponseForbidden("Недостаточно прав.")
+        return JsonResponse(
+            {
+                "status": "error",
+                "error": "Недостаточно прав.",
+            },
+            status=HTTPStatus.FORBIDDEN,
+        )
 
     data = get_request_data(request)
     skill_id = data.get("skill_id")
     name = str(data.get("name", "")).strip()
-
     created = False
 
     if skill_id:
-        skill = get_object_or_404(Skill, pk=skill_id)
+        skill = Skill.objects.filter(pk=skill_id).first()
+
+        if skill is None:
+            return JsonResponse(
+                {
+                    "status": "error",
+                    "error": "Навык не найден.",
+                },
+                status=HTTPStatus.NOT_FOUND,
+            )
     elif name:
         skill = Skill.objects.filter(name__iexact=name).first()
+
         if skill is None:
             skill = Skill.objects.create(name=name)
             created = True
@@ -213,7 +235,7 @@ def add_skill(request, user_id):
                 "status": "error",
                 "error": "Передайте skill_id или name.",
             },
-            status=400,
+            status=HTTPStatus.BAD_REQUEST,
         )
 
     already_has_skill = profile_user.skills.filter(pk=skill.pk).exists()
@@ -234,12 +256,36 @@ def add_skill(request, user_id):
 @login_required
 @require_POST
 def remove_skill(request, user_id, skill_id):
-    profile_user = get_object_or_404(User, pk=user_id)
+    profile_user = User.objects.filter(pk=user_id).first()
+
+    if profile_user is None:
+        return JsonResponse(
+            {
+                "status": "error",
+                "error": "Пользователь не найден.",
+            },
+            status=HTTPStatus.NOT_FOUND,
+        )
 
     if profile_user != request.user:
-        return HttpResponseForbidden("Недостаточно прав.")
+        return JsonResponse(
+            {
+                "status": "error",
+                "error": "Недостаточно прав.",
+            },
+            status=HTTPStatus.FORBIDDEN,
+        )
 
-    skill = get_object_or_404(Skill, pk=skill_id)
+    skill = Skill.objects.filter(pk=skill_id).first()
+
+    if skill is None:
+        return JsonResponse(
+            {
+                "status": "error",
+                "error": "Навык не найден.",
+            },
+            status=HTTPStatus.NOT_FOUND,
+        )
 
     if not profile_user.skills.filter(pk=skill.pk).exists():
         return JsonResponse(
@@ -247,7 +293,7 @@ def remove_skill(request, user_id, skill_id):
                 "status": "error",
                 "error": "У пользователя нет такого навыка.",
             },
-            status=400,
+            status=HTTPStatus.BAD_REQUEST,
         )
 
     profile_user.skills.remove(skill)

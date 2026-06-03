@@ -1,20 +1,21 @@
-from io import BytesIO
-import random
-
 from django.contrib.auth.models import (
     AbstractBaseUser,
     BaseUserManager,
     PermissionsMixin,
 )
-from django.core.files.base import ContentFile
 from django.db import models
-from PIL import Image, ImageDraw, ImageFont
+
+from .utils import generate_default_avatar
+
+USER_FIELD_MAX_LENGTH = 124
+USER_PHONE_MAX_LENGTH = 12
+USER_ABOUT_MAX_LENGTH = 256
 
 
 class Skill(models.Model):
     name = models.CharField(
         "Название навыка",
-        max_length=124,
+        max_length=USER_FIELD_MAX_LENGTH,
         unique=True,
         db_index=True,
     )
@@ -34,7 +35,6 @@ class UserManager(BaseUserManager):
             raise ValueError("Email обязателен.")
 
         email = self.normalize_email(email)
-
         user = self.model(
             email=email,
             **extra_fields,
@@ -46,6 +46,7 @@ class UserManager(BaseUserManager):
             user.set_unusable_password()
 
         user.save(using=self._db)
+
         return user
 
     def create_superuser(self, email, password=None, **extra_fields):
@@ -80,11 +81,11 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
     name = models.CharField(
         "Имя",
-        max_length=124,
+        max_length=USER_FIELD_MAX_LENGTH,
     )
     surname = models.CharField(
         "Фамилия",
-        max_length=124,
+        max_length=USER_FIELD_MAX_LENGTH,
     )
     avatar = models.ImageField(
         "Аватар",
@@ -93,7 +94,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
     phone = models.CharField(
         "Телефон",
-        max_length=12,
+        max_length=USER_PHONE_MAX_LENGTH,
         unique=True,
         null=True,
         blank=True,
@@ -104,7 +105,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
     about = models.TextField(
         "О себе",
-        max_length=256,
+        max_length=USER_ABOUT_MAX_LENGTH,
         blank=True,
     )
     skills = models.ManyToManyField(
@@ -146,52 +147,8 @@ class User(AbstractBaseUser, PermissionsMixin):
         if not self.avatar:
             self.avatar.save(
                 f"default_avatar_{self.email}.png",
-                self._generate_default_avatar(),
+                generate_default_avatar(self),
                 save=False,
             )
 
         super().save(*args, **kwargs)
-
-    def _generate_default_avatar(self):
-        colors = [
-            "#D7E8FA",
-            "#E4F3D8",
-            "#F8E6D2",
-            "#EADCF8",
-            "#D9F0EF",
-        ]
-
-        image = Image.new(
-            "RGB",
-            (256, 256),
-            color=random.choice(colors),
-        )
-
-        draw = ImageDraw.Draw(image)
-        letter = (self.name[:1] or self.email[:1] or "?").upper()
-
-        try:
-            font = ImageFont.truetype("arial.ttf", 120)
-        except OSError:
-            font = ImageFont.load_default()
-
-        bbox = draw.textbbox((0, 0), letter, font=font)
-        text_width = bbox[2] - bbox[0]
-        text_height = bbox[3] - bbox[1]
-
-        position = (
-            (256 - text_width) / 2,
-            (256 - text_height) / 2 - 10,
-        )
-
-        draw.text(
-            position,
-            letter,
-            fill="#2F3A4A",
-            font=font,
-        )
-
-        buffer = BytesIO()
-        image.save(buffer, format="PNG")
-
-        return ContentFile(buffer.getvalue())
