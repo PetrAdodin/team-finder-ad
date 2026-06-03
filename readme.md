@@ -38,9 +38,9 @@ TeamFinder — Django-приложение для поиска команды и
 
 ```bash
 git clone git@github.com:YOUR_USERNAME/team-finder-ad.git
-cd team-finder-ad
+cd team-finder-ad```
 
 ## Данные от админа  
 
-Почта: admin@example.com
-Пароль: admin
+Почта: ```admin@example.com```
+Пароль: ```admin```
