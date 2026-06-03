@@ -1,0 +1,238 @@
+from django.contrib.auth import login, logout, update_session_auth_hash
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.http import HttpResponseForbidden, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_GET, require_POST
+
+from .forms import EditProfileForm, LoginForm, RegisterForm, UserPasswordChangeForm
+from .models import Skill, User
+
+
+USERS_PER_PAGE = 12
+
+
+def register_view(request):
+    if request.user.is_authenticated:
+        return redirect("projects:list")
+
+    if request.method == "POST":
+        form = RegisterForm(request.POST)
+
+        if form.is_valid():
+            user = form.save()
+            login(request, user)
+            return redirect("projects:list")
+    else:
+        form = RegisterForm()
+
+    return render(
+        request,
+        "users/register.html",
+        {
+            "form": form,
+        },
+    )
+
+
+def login_view(request):
+    if request.user.is_authenticated:
+        return redirect("projects:list")
+
+    if request.method == "POST":
+        form = LoginForm(request, request.POST)
+
+        if form.is_valid():
+            login(request, form.get_user())
+            return redirect("projects:list")
+    else:
+        form = LoginForm(request)
+
+    return render(
+        request,
+        "users/login.html",
+        {
+            "form": form,
+        },
+    )
+
+
+def logout_view(request):
+    logout(request)
+    return redirect("projects:list")
+
+
+def user_detail(request, user_id):
+    profile_user = get_object_or_404(User, pk=user_id)
+
+    return render(
+        request,
+        "users/user-details.html",
+        {
+            "user": profile_user,
+            "profile_user": profile_user,
+        },
+    )
+
+
+@login_required
+def edit_profile(request):
+    if request.method == "POST":
+        form = EditProfileForm(
+            request.POST,
+            request.FILES,
+            instance=request.user,
+        )
+
+        if form.is_valid():
+            form.save()
+            return redirect("users:detail", user_id=request.user.id)
+    else:
+        form = EditProfileForm(instance=request.user)
+
+    return render(
+        request,
+        "users/edit_profile.html",
+        {
+            "form": form,
+            "from": form,
+        },
+    )
+
+
+@login_required
+def change_password(request):
+    if request.method == "POST":
+        form = UserPasswordChangeForm(
+            user=request.user,
+            data=request.POST,
+        )
+
+        if form.is_valid():
+            form.save()
+            update_session_auth_hash(request, form.user)
+            return redirect("users:detail", user_id=request.user.id)
+    else:
+        form = UserPasswordChangeForm(user=request.user)
+
+    return render(
+        request,
+        "users/change_password.html",
+        {
+            "form": form,
+            "from": form,
+        },
+    )
+
+
+def users_list(request):
+    participants = User.objects.filter(is_active=True).order_by("id")
+    active_skill = request.GET.get("skill")
+    all_skills = Skill.objects.all().order_by("name")
+
+    if active_skill:
+        participants = participants.filter(skills__name=active_skill).distinct()
+
+    paginator = Paginator(participants, USERS_PER_PAGE)
+    page_number = request.GET.get("page")
+    page_obj = paginator.get_page(page_number)
+
+    return render(
+        request,
+        "users/participants.html",
+        {
+            "participants": page_obj,
+            "page_obj": page_obj,
+            "paginator": paginator,
+            "is_paginated": page_obj.has_other_pages(),
+            "all_skills": all_skills,
+            "active_skill": active_skill,
+        },
+    )
+
+
+@require_GET
+def skills_suggest(request):
+    query = request.GET.get("q", "").strip()
+
+    skills = Skill.objects.filter(
+        name__istartswith=query,
+    ).order_by("name")[:10]
+
+    return JsonResponse(
+        [
+            {
+                "id": skill.id,
+                "name": skill.name,
+            }
+            for skill in skills
+        ],
+        safe=False,
+    )
+
+
+@login_required
+@require_POST
+def add_skill(request, user_id):
+    profile_user = get_object_or_404(User, pk=user_id)
+
+    if profile_user != request.user and not request.user.is_staff:
+        return HttpResponseForbidden("Недостаточно прав.")
+
+    skill_id = request.POST.get("skill_id")
+    name = request.POST.get("name", "").strip()
+
+    created = False
+
+    if skill_id:
+        skill = get_object_or_404(Skill, pk=skill_id)
+    elif name:
+        skill, created = Skill.objects.get_or_create(name=name)
+    else:
+        return JsonResponse(
+            {
+                "error": "Передайте skill_id или name.",
+            },
+            status=400,
+        )
+
+    already_has_skill = profile_user.skills.filter(pk=skill.pk).exists()
+    profile_user.skills.add(skill)
+
+    return JsonResponse(
+        {
+            "skill_id": skill.id,
+            "name": skill.name,
+            "created": created,
+            "added": not already_has_skill,
+        }
+    )
+
+
+@login_required
+@require_POST
+def remove_skill(request, user_id, skill_id):
+    profile_user = get_object_or_404(User, pk=user_id)
+
+    if profile_user != request.user and not request.user.is_staff:
+        return HttpResponseForbidden("Недостаточно прав.")
+
+    skill = get_object_or_404(Skill, pk=skill_id)
+
+    if not profile_user.skills.filter(pk=skill.pk).exists():
+        return JsonResponse(
+            {
+                "error": "У пользователя нет такого навыка.",
+            },
+            status=400,
+        )
+
+    profile_user.skills.remove(skill)
+
+    return JsonResponse(
+        {
+            "status": "ok",
+            "removed": True,
+            "skill_id": skill.id,
+        }
+    )
