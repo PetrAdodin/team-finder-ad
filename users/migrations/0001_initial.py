@@ -9,47 +9,150 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ('auth', '0012_alter_user_first_name_max_length'),
+        ("auth", "0012_alter_user_first_name_max_length"),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='Skill',
+            name="Skill",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('name', models.CharField(db_index=True, max_length=124, unique=True, verbose_name='Название навыка')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                (
+                    "name",
+                    models.CharField(
+                        db_index=True,
+                        max_length=124,
+                        unique=True,
+                        verbose_name="Название навыка",
+                    ),
+                ),
             ],
             options={
-                'verbose_name': 'Навык',
-                'verbose_name_plural': 'Навыки',
-                'ordering': ('name',),
+                "verbose_name": "Навык",
+                "verbose_name_plural": "Навыки",
+                "ordering": ("name",),
             },
         ),
         migrations.CreateModel(
-            name='User',
+            name="User",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('password', models.CharField(max_length=128, verbose_name='password')),
-                ('last_login', models.DateTimeField(blank=True, null=True, verbose_name='last login')),
-                ('is_superuser', models.BooleanField(default=False, help_text='Designates that this user has all permissions without explicitly assigning them.', verbose_name='superuser status')),
-                ('email', models.EmailField(max_length=254, unique=True, verbose_name='Адрес электронной почты')),
-                ('name', models.CharField(max_length=124, verbose_name='Имя')),
-                ('surname', models.CharField(max_length=124, verbose_name='Фамилия')),
-                ('avatar', models.ImageField(blank=True, upload_to=users.models.user_avatar_upload_to, verbose_name='Аватар')),
-                ('phone', models.CharField(blank=True, max_length=12, null=True, unique=True, verbose_name='Телефон')),
-                ('github_url', models.URLField(blank=True, verbose_name='GitHub')),
-                ('about', models.TextField(blank=True, max_length=256, verbose_name='О себе')),
-                ('is_active', models.BooleanField(default=True, verbose_name='Активный пользователь')),
-                ('is_staff', models.BooleanField(default=False, verbose_name='Администратор')),
-                ('groups', models.ManyToManyField(blank=True, help_text='The groups this user belongs to. A user will get all permissions granted to each of their groups.', related_name='user_set', related_query_name='user', to='auth.group', verbose_name='groups')),
-                ('user_permissions', models.ManyToManyField(blank=True, help_text='Specific permissions for this user.', related_name='user_set', related_query_name='user', to='auth.permission', verbose_name='user permissions')),
-                ('skills', models.ManyToManyField(blank=True, related_name='users', to='users.skill', verbose_name='Навыки')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("password", models.CharField(max_length=128, verbose_name="password")),
+                (
+                    "last_login",
+                    models.DateTimeField(
+                        blank=True, null=True, verbose_name="last login"
+                    ),
+                ),
+                (
+                    "is_superuser",
+                    models.BooleanField(
+                        default=False,
+                        help_text="Designates that this user has all permissions without explicitly assigning them.",
+                        verbose_name="superuser status",
+                    ),
+                ),
+                (
+                    "email",
+                    models.EmailField(
+                        max_length=254,
+                        unique=True,
+                        verbose_name="Адрес электронной почты",
+                    ),
+                ),
+                ("name", models.CharField(max_length=124, verbose_name="Имя")),
+                ("surname", models.CharField(max_length=124, verbose_name="Фамилия")),
+                (
+                    "avatar",
+                    models.ImageField(
+                        blank=True,
+                        upload_to=users.models.user_avatar_upload_to,
+                        verbose_name="Аватар",
+                    ),
+                ),
+                (
+                    "phone",
+                    models.CharField(
+                        blank=True,
+                        max_length=12,
+                        null=True,
+                        unique=True,
+                        verbose_name="Телефон",
+                    ),
+                ),
+                ("github_url", models.URLField(blank=True, verbose_name="GitHub")),
+                (
+                    "about",
+                    models.TextField(blank=True, max_length=256, verbose_name="О себе"),
+                ),
+                (
+                    "is_active",
+                    models.BooleanField(
+                        default=True, verbose_name="Активный пользователь"
+                    ),
+                ),
+                (
+                    "is_staff",
+                    models.BooleanField(default=False, verbose_name="Администратор"),
+                ),
+                (
+                    "groups",
+                    models.ManyToManyField(
+                        blank=True,
+                        help_text="The groups this user belongs to. A user will get all permissions granted to each of their groups.",
+                        related_name="user_set",
+                        related_query_name="user",
+                        to="auth.group",
+                        verbose_name="groups",
+                    ),
+                ),
+                (
+                    "user_permissions",
+                    models.ManyToManyField(
+                        blank=True,
+                        help_text="Specific permissions for this user.",
+                        related_name="user_set",
+                        related_query_name="user",
+                        to="auth.permission",
+                        verbose_name="user permissions",
+                    ),
+                ),
+                (
+                    "skills",
+                    models.ManyToManyField(
+                        blank=True,
+                        related_name="users",
+                        to="users.skill",
+                        verbose_name="Навыки",
+                    ),
+                ),
             ],
             options={
-                'verbose_name': 'Пользователь',
-                'verbose_name_plural': 'Пользователи',
-                'ordering': ('id',),
-                'indexes': [models.Index(fields=['email'], name='users_user_email_6f2530_idx'), models.Index(fields=['surname', 'name'], name='users_user_surname_b6468e_idx')],
+                "verbose_name": "Пользователь",
+                "verbose_name_plural": "Пользователи",
+                "ordering": ("id",),
+                "indexes": [
+                    models.Index(fields=["email"], name="users_user_email_6f2530_idx"),
+                    models.Index(
+                        fields=["surname", "name"], name="users_user_surname_b6468e_idx"
+                    ),
+                ],
             },
         ),
     ]

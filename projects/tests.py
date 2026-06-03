@@ -81,6 +81,4 @@ class ProjectViewsTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(
-            self.project.participants.filter(pk=self.member.pk).exists()
-        )
+        self.assertTrue(self.project.participants.filter(pk=self.member.pk).exists())

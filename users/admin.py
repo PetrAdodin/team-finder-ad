@@ -68,11 +68,7 @@ class UserAdmin(DjangoUserAdmin):
         ),
         (
             "Даты",
-            {
-                "fields": (
-                    "last_login",
-                )
-            },
+            {"fields": ("last_login",)},
         ),
     )
 

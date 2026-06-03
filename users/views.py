@@ -11,7 +11,6 @@ from django.views.decorators.http import require_GET, require_POST
 from .forms import EditProfileForm, LoginForm, RegisterForm, UserPasswordChangeForm
 from .models import Skill, User
 
-
 USERS_PER_PAGE = 12
 
 
@@ -171,7 +170,9 @@ def skills_suggest(request):
 
     skills = Skill.objects.filter(
         name__istartswith=query,
-    ).order_by("name")[:10]
+    ).order_by(
+        "name"
+    )[:10]
 
     return JsonResponse(
         [

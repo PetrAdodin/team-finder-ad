@@ -96,7 +96,9 @@ class EditProfileForm(forms.ModelForm):
             queryset = queryset.exclude(pk=self.instance.pk)
 
         if queryset.exists():
-            raise forms.ValidationError("Пользователь с таким телефоном уже существует.")
+            raise forms.ValidationError(
+                "Пользователь с таким телефоном уже существует."
+            )
 
         return normalized
 

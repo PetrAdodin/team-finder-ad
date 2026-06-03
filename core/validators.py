@@ -3,7 +3,6 @@ from urllib.parse import urlparse
 
 from django.core.exceptions import ValidationError
 
-
 PHONE_PATTERN = re.compile(r"^(\+7\d{10}|8\d{10})$")
 
 
@@ -23,9 +22,7 @@ def validate_phone_format(phone):
     normalized = normalize_phone(phone)
 
     if not normalized or not PHONE_PATTERN.match(normalized):
-        raise ValidationError(
-            "Введите телефон в формате 8XXXXXXXXXX или +7XXXXXXXXXX."
-        )
+        raise ValidationError("Введите телефон в формате 8XXXXXXXXXX или +7XXXXXXXXXX.")
 
     return normalized
 
