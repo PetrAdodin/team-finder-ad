@@ -18,12 +18,10 @@ urlpatterns = [
     path("skills/", views.skills_suggest, name="skills_suggest"),
 
     path("<int:user_id>/", views.user_detail, name="detail"),
+
     path("<int:user_id>/skills/add", views.add_skill, name="add_skill"),
-    path(
-        "<int:user_id>/skills/add/",
-        views.add_skill,
-        name="add_skill_slash",
-    ),
+    path("<int:user_id>/skills/add/", views.add_skill, name="add_skill_slash"),
+
     path(
         "<int:user_id>/skills/<int:skill_id>/remove/",
         views.remove_skill,

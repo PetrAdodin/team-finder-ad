@@ -1,185 +1,314 @@
-// Profile skills UI logic
-(function(){
-  document.addEventListener("DOMContentLoaded", () => {
-    const container = document.getElementById("skills-container");
-    if (!container) return;
+(function () {
+  function getCookie(name) {
+    const cookies = document.cookie ? document.cookie.split(";") : [];
 
-    const projectId = container.dataset.projectId;
-    const userId = container.dataset.userId;
+    for (const cookie of cookies) {
+      const trimmedCookie = cookie.trim();
 
-    let skillsUrl, addUrl, removeUrl;
-    if (userId) {
-      skillsUrl = `/users/skills/`;
-      addUrl = `/users/${userId}/skills/add/`;
-      removeUrl = (skillId) => `/users/${userId}/skills/${skillId}/remove/`;
-    } else {
-      skillsUrl = `/projects/skills/`;
-      addUrl = `/projects/${projectId}/skills/add/`;
-      removeUrl = (skillId) => `/projects/${projectId}/skills/${skillId}/remove/`;
+      if (trimmedCookie.startsWith(name + "=")) {
+        return decodeURIComponent(trimmedCookie.slice(name.length + 1));
+      }
     }
 
-    const addBtn = document.getElementById("add-skill-btn");
-    const inputWrapper = document.getElementById("skill-input-wrapper");
-    const input = document.getElementById("skill-input");
-    const suggestions = document.getElementById("skill-suggestions");
+    return "";
+  }
 
-    if (!addBtn || !inputWrapper || !input || !suggestions) return;
+  function createElement(tagName, attrs = {}, text = "") {
+    const element = document.createElement(tagName);
 
-    addBtn.addEventListener("click", () => {
-      addBtn.classList.add("hidden");
-      inputWrapper.classList.remove("hidden");
-      input.value = "";
+    Object.entries(attrs).forEach(([key, value]) => {
+      if (value === null || value === undefined) {
+        return;
+      }
+
+      element.setAttribute(key, value);
+    });
+
+    if (text) {
+      element.textContent = text;
+    }
+
+    return element;
+  }
+
+  function debounce(callback, delay) {
+    let timerId = null;
+
+    return (...args) => {
+      clearTimeout(timerId);
+      timerId = setTimeout(() => callback(...args), delay);
+    };
+  }
+
+  async function requestJson(url, options = {}) {
+    const response = await fetch(url, {
+      credentials: "same-origin",
+      ...options,
+      headers: {
+        "X-CSRFToken": getCookie("csrftoken"),
+        "Content-Type": "application/json",
+        ...(options.headers || {}),
+      },
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(data.error || "Ошибка запроса.");
+    }
+
+    return data;
+  }
+
+  function initSkillWidget(widget) {
+    if (widget.dataset.skillsInitialized === "true") {
+      return;
+    }
+
+    widget.dataset.skillsInitialized = "true";
+
+    const suggestUrl = widget.dataset.suggestUrl;
+    const addUrl = widget.dataset.addUrl;
+
+    const list = widget.querySelector("[data-skill-list]");
+    const input = widget.querySelector("[data-skill-input]");
+    const suggestions = widget.querySelector("[data-skill-suggestions]");
+    const addButton = widget.querySelector("[data-skill-add-button]");
+    const form = widget.querySelector("[data-skill-form]");
+
+    if (!suggestUrl || !addUrl || !list || !input || !suggestions || !addButton || !form) {
+      return;
+    }
+
+    function clearSuggestions() {
       suggestions.innerHTML = "";
-      suggestions.classList.add("hidden");
+      suggestions.hidden = true;
+    }
+
+    function removeEmptyMessage() {
+      const emptyMessage = list.querySelector(".skills-empty");
+
+      if (emptyMessage) {
+        emptyMessage.remove();
+      }
+    }
+
+    function ensureEmptyMessage() {
+      const hasSkills = list.querySelector("[data-skill-id]") !== null;
+      const hasEmptyMessage = list.querySelector(".skills-empty") !== null;
+
+      if (!hasSkills && !hasEmptyMessage) {
+        list.appendChild(createElement("span", { class: "skills-empty" }, "Навыки пока не добавлены."));
+      }
+    }
+
+    function renderSuggestion(skill) {
+      const button = createElement(
+        "button",
+        {
+          type: "button",
+          "data-suggestion-skill-id": skill.id,
+          class: "skill-suggestion",
+        },
+        skill.name
+      );
+
+      button.addEventListener("click", async () => {
+        try {
+          const data = await requestJson(addUrl, {
+            method: "POST",
+            body: JSON.stringify({
+              skill_id: skill.id,
+            }),
+          });
+
+          if (data.status === "ok" && data.added) {
+            addSkillTag(data.skill_id, data.name, data.remove_url);
+          }
+
+          input.value = "";
+          clearSuggestions();
+        } catch (error) {
+          alert(error.message);
+        }
+      });
+
+      return button;
+    }
+
+    function renderCreateSuggestion(name) {
+      const button = createElement(
+        "button",
+        {
+          type: "button",
+          "data-create-skill": name,
+          class: "skill-suggestion skill-suggestion-create",
+        },
+        `Создать «${name}»`
+      );
+
+      button.addEventListener("click", async () => {
+        await createSkillByName(name);
+      });
+
+      return button;
+    }
+
+    function addSkillTag(skillId, skillName, removeUrl) {
+      removeEmptyMessage();
+
+      if (list.querySelector(`[data-skill-id="${skillId}"]`)) {
+        return;
+      }
+
+      const tag = createElement("span", {
+        class: "skill-tag",
+        "data-skill-id": skillId,
+      });
+
+      const name = createElement("span", {}, skillName);
+
+      const removeButton = createElement(
+        "button",
+        {
+          type: "button",
+          class: "skill-tag-remove",
+          "data-skill-remove-button": "",
+          "data-remove-url": removeUrl,
+          "aria-label": `Удалить навык ${skillName}`,
+        },
+        "×"
+      );
+
+      tag.appendChild(name);
+      tag.appendChild(removeButton);
+      list.appendChild(tag);
+    }
+
+    async function loadSuggestions() {
+      const query = input.value.trim();
+
+      if (!query) {
+        clearSuggestions();
+        return;
+      }
+
+      try {
+        const response = await fetch(`${suggestUrl}?q=${encodeURIComponent(query)}`, {
+          credentials: "same-origin",
+        });
+
+        if (!response.ok) {
+          throw new Error("Не удалось загрузить подсказки.");
+        }
+
+        const skills = await response.json();
+
+        suggestions.innerHTML = "";
+
+        skills.forEach((skill) => {
+          suggestions.appendChild(renderSuggestion(skill));
+        });
+
+        const hasExactMatch = skills.some(
+          (skill) => skill.name.toLowerCase() === query.toLowerCase()
+        );
+
+        if (!hasExactMatch) {
+          suggestions.appendChild(renderCreateSuggestion(query));
+        }
+
+        suggestions.hidden = false;
+      } catch (error) {
+        clearSuggestions();
+        alert(error.message);
+      }
+    }
+
+    async function createSkillByName(name) {
+      const normalizedName = name.trim();
+
+      if (!normalizedName) {
+        return;
+      }
+
+      try {
+        const data = await requestJson(addUrl, {
+          method: "POST",
+          body: JSON.stringify({
+            name: normalizedName,
+          }),
+        });
+
+        if (data.status === "ok" && data.added) {
+          addSkillTag(data.skill_id, data.name, data.remove_url);
+        }
+
+        input.value = "";
+        clearSuggestions();
+      } catch (error) {
+        alert(error.message);
+      }
+    }
+
+    const debouncedLoadSuggestions = debounce(loadSuggestions, 250);
+
+    input.addEventListener("input", debouncedLoadSuggestions);
+
+    addButton.addEventListener("click", () => {
+      form.hidden = false;
       input.focus();
     });
 
-    let t = null;
-    input.addEventListener("input", () => {
-      const q = input.value.trim();
-      clearTimeout(t);
-      if (!q) {
-        suggestions.classList.add("hidden");
-        suggestions.innerHTML = "";
-        return;
-      }
-      t = setTimeout(async () => {
-        const res = await fetch(`${skillsUrl}?q=${encodeURIComponent(q)}`);
-        if (!res.ok) return;
-        const data = await res.json();
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      await createSkillByName(input.value);
+    });
 
-        suggestions.innerHTML = "";
-        data.forEach(s => {
-          const li = document.createElement("li");
-          li.textContent = s.name;
-          li.dataset.id = s.id;
-          li.className = "suggestion-item";
-          suggestions.appendChild(li);
-        });
+    document.addEventListener(
+      "click",
+      async (event) => {
+        const removeButton = event.target.closest("[data-skill-remove-button]");
 
-        const exact = data.some(s => s.name.toLowerCase() === q.toLowerCase());
-        if (!exact) {
-          const liNew = document.createElement("li");
-          liNew.textContent = `Создать «${q}»`;
-          liNew.dataset.name = q;
-          liNew.className = "create-new";
-          suggestions.appendChild(liNew);
+        if (!removeButton || !widget.contains(removeButton)) {
+          return;
         }
 
-        suggestions.classList.remove("hidden");
-      }, 200);
-    });
+        event.preventDefault();
+        event.stopPropagation();
 
-    suggestions.addEventListener("mousedown", async (e) => {
-      const li = e.target.closest("li");
-      if (!li) return;
+        const removeUrl = removeButton.dataset.removeUrl;
+        const tag = removeButton.closest("[data-skill-id]");
 
-      if (li.classList.contains("create-new")) {
-        await addSkillByName(li.dataset.name);
-      } else if (li.dataset.id) {
-        await addSkillById(li.dataset.id);
-      }
-      hideInput();
-    });
-
-    input.addEventListener("keydown", async (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        const q = input.value.trim();
-        if (!q) return;
-
-        const first = suggestions.querySelector("li");
-        if (first && first.dataset.id) {
-          await addSkillById(first.dataset.id);
-        } else {
-          await addSkillByName(q);
+        if (!removeUrl || !tag) {
+          return;
         }
-        hideInput();
-      }
-      if (e.key === "Escape") {
-        hideInput();
-      }
-    });
 
-    input.addEventListener("blur", () => setTimeout(hideInput, 120));
+        try {
+          const data = await requestJson(removeUrl, {
+            method: "POST",
+            body: JSON.stringify({}),
+          });
 
-    function hideInput() {
-      inputWrapper.classList.add("hidden");
-      suggestions.classList.add("hidden");
-      addBtn.classList.remove("hidden");
-    }
-
-    container.addEventListener("click", async (e) => {
-      if (e.target.classList.contains("remove-skill-btn")) {
-        const chip = e.target.closest(".skill-chip");
-        const skillId = chip.dataset.id;
-        const res = await fetch(removeUrl(skillId), {
-          method: "POST",
-          headers: { "X-CSRFToken": getCookie("csrftoken") }
-        });
-        if (res.ok) {
-          chip.remove();
-        }
-      }
-    });
-
-    async function addSkillById(skillId) {
-      const res = await fetch(addUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": getCookie("csrftoken"),
-        },
-        body: JSON.stringify({ skill_id: skillId }),
-      });
-      if (res.ok) {
-        const skill = await res.json();
-        appendChip(skill.id, skill.name);
-      }
-    }
-
-    async function addSkillByName(name) {
-      const res = await fetch(addUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": getCookie("csrftoken"),
-        },
-        body: JSON.stringify({ name }),
-      });
-      if (res.ok) {
-        const skill = await res.json();
-        appendChip(skill.id, skill.name);
-      }
-    }
-
-    function appendChip(id, name) {
-      if (container.querySelector(`.skill-chip[data-id="${id}"]`)) return;
-
-      const chip = document.createElement("span");
-      chip.className = "skill-chip";
-      chip.dataset.id = id;
-      chip.innerHTML = `${name} <button type="button" class="remove-skill-btn" aria-label="Удалить" title="Удалить">×</button>`;
-
-      container.insertBefore(chip, addBtn);
-
-      const empty = container.querySelector(".skill-empty");
-      if (empty) empty.remove();
-    }
-
-    function getCookie(name) {
-      let cookieValue = null;
-      if (document.cookie && document.cookie !== "") {
-        const cookies = document.cookie.split(";");
-        for (let cookie of cookies) {
-          cookie = cookie.trim();
-          if (cookie.startsWith(name + "=")) {
-            cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-            break;
+          if (data.status === "ok") {
+            tag.remove();
+            ensureEmptyMessage();
           }
+        } catch (error) {
+          alert(error.message);
         }
+      },
+      true
+    );
+
+    document.addEventListener("click", (event) => {
+      if (!widget.contains(event.target)) {
+        clearSuggestions();
       }
-      return cookieValue;
-    }
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll("[data-skill-widget]").forEach(initSkillWidget);
   });
 })();

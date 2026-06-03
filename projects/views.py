@@ -2,6 +2,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from .forms import ProjectForm
@@ -9,6 +10,12 @@ from .models import Project
 
 
 PROJECTS_PER_PAGE = 12
+
+
+def get_user_avatar_url(user):
+    if user.avatar:
+        return user.avatar.url
+    return ""
 
 
 def project_list(request):
@@ -123,12 +130,25 @@ def toggle_participate(request, project_id):
     project = get_object_or_404(Project, pk=project_id)
 
     if project.owner == request.user:
+        project.participants.add(request.user)
+
         return JsonResponse(
             {
                 "status": "ok",
                 "participating": True,
+                "participants_count": project.participants.count(),
                 "message": "Автор проекта уже является участником.",
             }
+        )
+
+    if project.status == Project.STATUS_CLOSED:
+        return JsonResponse(
+            {
+                "status": "error",
+                "error": "Нельзя присоединиться к закрытому проекту.",
+                "participants_count": project.participants.count(),
+            },
+            status=400,
         )
 
     if project.participants.filter(pk=request.user.pk).exists():
@@ -142,5 +162,18 @@ def toggle_participate(request, project_id):
         {
             "status": "ok",
             "participating": participating,
+            "participants_count": project.participants.count(),
+            "user": {
+                "id": request.user.id,
+                "name": request.user.name,
+                "surname": request.user.surname,
+                "avatar_url": get_user_avatar_url(request.user),
+                "profile_url": reverse(
+                    "users:detail",
+                    kwargs={
+                        "user_id": request.user.id,
+                    },
+                ),
+            },
         }
     )

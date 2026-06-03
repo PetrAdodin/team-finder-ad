@@ -1,3 +1,5 @@
+import json
+
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
@@ -10,6 +12,15 @@ from .models import Skill, User
 
 
 USERS_PER_PAGE = 12
+
+
+def get_request_data(request):
+    if request.content_type == "application/json":
+        try:
+            return json.loads(request.body.decode("utf-8"))
+        except json.JSONDecodeError:
+            return {}
+    return request.POST
 
 
 def register_view(request):
@@ -96,6 +107,7 @@ def edit_profile(request):
         {
             "form": form,
             "from": form,
+            "user": request.user,
         },
     )
 
@@ -179,18 +191,25 @@ def add_skill(request, user_id):
     if profile_user != request.user and not request.user.is_staff:
         return HttpResponseForbidden("Недостаточно прав.")
 
-    skill_id = request.POST.get("skill_id")
-    name = request.POST.get("name", "").strip()
+    data = get_request_data(request)
+
+    skill_id = data.get("skill_id")
+    name = str(data.get("name", "")).strip()
 
     created = False
 
     if skill_id:
         skill = get_object_or_404(Skill, pk=skill_id)
     elif name:
-        skill, created = Skill.objects.get_or_create(name=name)
+        skill = Skill.objects.filter(name__iexact=name).first()
+
+        if skill is None:
+            skill = Skill.objects.create(name=name)
+            created = True
     else:
         return JsonResponse(
             {
+                "status": "error",
                 "error": "Передайте skill_id или name.",
             },
             status=400,
@@ -201,10 +220,12 @@ def add_skill(request, user_id):
 
     return JsonResponse(
         {
+            "status": "ok",
             "skill_id": skill.id,
             "name": skill.name,
             "created": created,
             "added": not already_has_skill,
+            "remove_url": f"/users/{profile_user.id}/skills/{skill.id}/remove/",
         }
     )
 
@@ -222,6 +243,7 @@ def remove_skill(request, user_id, skill_id):
     if not profile_user.skills.filter(pk=skill.pk).exists():
         return JsonResponse(
             {
+                "status": "error",
                 "error": "У пользователя нет такого навыка.",
             },
             status=400,
